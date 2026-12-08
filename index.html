@@ -703,7 +703,7 @@ footer .credit b{color:var(--braise-vif)}
             <input type="hidden" name="form-name" value="devis">
             <input type="hidden" name="subject" value="Nouvelle demande de devis depuis le site">
             <input type="hidden" name="prestations" value="">
-            <p hidden><label>Ne pas remplir : <input name="adresse-web" tabindex="-1" autocomplete="off"></label></p>
+            <p hidden aria-hidden="true"><label>Ne pas remplir : <input name="adresse-web" tabindex="-1" autocomplete="off"></label></p><input type="hidden" name="t" value="">
             <fieldset>
               <span class="legend" id="presta-l">Prestation souhaitée <small>(plusieurs choix possibles)</small></span>
               <div class="puces" role="group" aria-labelledby="presta-l">
@@ -828,6 +828,7 @@ footer .credit b{color:var(--braise-vif)}
 
   /* formulaire */
   var f=document.getElementById('form-devis');
+  if(f&&f.elements.t) f.elements.t.value=Date.now();
   function show(id,bad,el){ document.getElementById(id).hidden=!bad; if(el) el.classList.toggle('invalid',bad); return bad; }
   f.addEventListener('submit',function(e){
     e.preventDefault();

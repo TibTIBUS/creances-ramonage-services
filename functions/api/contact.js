@@ -23,6 +23,10 @@ function rateLimited(ip) {
   return b.n > 10;
 }
 
+// Anti-spam (8/12/2026) : domaines jetables et liens dans le message.
+const DISPOSABLE = /@([a-z0-9-]+\.)*(lemail\.my\.id|mailinator\.com|yopmail\.[a-z]+|guerrillamail\.[a-z]+|sharklasers\.com|tempmail\.[a-z]+|temp-mail\.[a-z]+|10minutemail\.[a-z]+|trashmail\.[a-z]+|getnada\.com|dispostable\.com|maildrop\.cc|[a-z0-9-]+\.my\.id)$/i;
+const LINK = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(online|xyz|top|click|site|shop|buzz|my\.id|ru|cn)\b)/i;
+
 function jsonOk() {
   return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
@@ -48,6 +52,10 @@ export async function onRequestPost({ request, env }) {
     // Honeypot : un bot qui remplit 'adresse-web' croit reussir, rien n'est envoye.
     if (String(d['adresse-web'] || '').trim() !== '') return jsonOk();
 
+    // Delai minimum : champ 't' (heure d'affichage de la page). Present et < 3 s = robot.
+    const tt = Number(d['t']);
+    if (Number.isFinite(tt) && tt > 0 && Date.now() - tt < 3000) return jsonOk();
+
     const apiKey = env.RESEND_API_KEY;
     if (!apiKey) { console.error('RESEND_API_KEY absente'); return jsonErr('Configuration incomplete.'); }
 
@@ -62,9 +70,13 @@ export async function onRequestPost({ request, env }) {
 
     // Convention interne stricte : [TEST-CRS] = essai, jamais chez l'artisan.
     const isTest = /\[TEST-CRS\]/i.test(message) || /\[TEST-CRS\]/i.test(subjectForm);
-    const toVar = isTest ? (env.NOTIFY_TO_TEST || 'contact@localiapro.fr')
+    // Suspect (lien dans le message ou e-mail jetable) : jamais chez l'artisan,
+    // le message part chez Thibaut seul, marque [SPAM?], pour ne perdre aucun vrai devis.
+    const isSpam = !isTest && (LINK.test(message) || LINK.test(nom) || DISPOSABLE.test(email));
+    const quarantine = isTest || isSpam;
+    const toVar = quarantine ? (env.NOTIFY_TO_TEST || 'contact@localiapro.fr')
                          : (env.NOTIFY_TO_PROD || 'creancesramonageservices@bbox.fr');
-    const ccVar = isTest ? '' : (env.NOTIFY_CC_PROD || 'contact@thibautmarie-web.fr');
+    const ccVar = quarantine ? '' : (env.NOTIFY_CC_PROD || 'contact@thibautmarie-web.fr');
     const to = toVar.split(',').map(s => s.trim()).filter(Boolean);
     const cc = ccVar.split(',').map(s => s.trim()).filter(Boolean);
     const from = env.MAIL_FROM || 'Créances Ramonage Services <notifications@ms-plomberie-manche.fr>';
@@ -91,7 +103,7 @@ export async function onRequestPost({ request, env }) {
       body: JSON.stringify({
         from, to, ...(cc.length ? { cc } : {}),
         ...(email ? { reply_to: email } : {}),
-        subject: `${isTest ? 'TEST - ' : ''}${subjectForm || `Demande de devis - ${prestations} - ${commune} - ${nom}`}`,
+        subject: `${isTest ? 'TEST - ' : ''}${isSpam ? '[SPAM?] ' : ''}${subjectForm || `Demande de devis - ${prestations} - ${commune} - ${nom}`}`,
         html,
       }),
     });
